@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mon visage</title>
+<style>
+  :root{
+    --bg:#F3E8D6; --card:#FBF4E8; --ink:#2A1F17; --soft:#7B6A59; --line:#E3D2B9;
+    --acc:#B4562A; --acc-soft:#F0D7C4; --ok:#2F5D50; --off:#BEB3A4; --rec:#C0392B;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+  button,input,select{font:inherit;color:inherit}
+  main{max-width:1500px;margin:0 auto;padding:28px 28px 80px}
+  header{display:flex;align-items:baseline;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px}
+  h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:56px;margin:0;letter-spacing:-.5px}
+  h2{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:30px;margin:0 0 14px}
+  .note{color:var(--soft);font-size:16px}
+  #status{font-size:16px;color:var(--soft)}
+  #status.ok{color:var(--ok)}
+  section{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:24px;margin-bottom:22px}
+  .row{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+  .btn{border:0;border-radius:999px;padding:14px 24px;font-size:18px;font-weight:600;cursor:pointer;
+    background:var(--ink);color:var(--card);transition:transform .08s, opacity .2s}
+  .btn:active{transform:scale(.97)}
+  .btn.light{background:transparent;color:var(--ink);border:2px solid var(--ink)}
+  .btn.acc{background:var(--acc)}
+  .btn.on{background:var(--rec);color:#fff;border-color:var(--rec)}
+  .btn:disabled{opacity:.35;cursor:not-allowed}
+  .drop{border:2px dashed var(--line);border-radius:18px;padding:18px 22px;color:var(--soft);font-size:17px;flex:1;min-width:260px;text-align:center;cursor:pointer}
+  .drop.hover{border-color:var(--acc);background:var(--acc-soft);color:var(--ink)}
+  input[type=file]{display:none}
+
+  /* Visages */
+  .faces{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+  @media (max-width:900px){.faces{grid-template-columns:1fr}}
+  .face{position:relative}
+  .face h3{font-family:Georgia,serif;font-weight:400;font-size:26px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline}
+  .face h3 small{font-family:inherit;font-size:15px;color:var(--soft)}
+  .stage{position:relative;width:100%;aspect-ratio:1/1;border-radius:20px;overflow:hidden;background:#E8DAC4}
+  .stage canvas{width:100%;height:100%;display:block}
+  .stage .empty{position:absolute;inset:0;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;
+    text-align:center;color:var(--soft);font-size:20px;padding:30px}
+  .stage .pip{position:absolute;right:14px;bottom:14px;width:28%;border-radius:12px;border:3px solid var(--card);
+    transform:scaleX(-1);display:none;background:#000}
+  .stage .tag{position:absolute;left:14px;top:14px;background:rgba(42,31,23,.72);color:#fff;border-radius:999px;padding:6px 14px;font-size:15px;display:none}
+  .caption{margin-top:10px;color:var(--soft);font-size:15px;min-height:20px;font-variant-numeric:tabular-nums}
+  .warn{margin-top:8px;color:var(--acc);font-size:16px}
+
+  /* Curseurs */
+  .sliders{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:22px}
+  @media (max-width:900px){.sliders{grid-template-columns:1fr 1fr}}
+  .sl{background:var(--bg);border-radius:18px;padding:16px 18px}
+  .sl .top{display:flex;justify-content:space-between;align-items:baseline}
+  .sl .name{font-size:20px;font-weight:600}
+  .sl .num{font-family:Georgia,serif;font-size:60px;line-height:1;font-variant-numeric:tabular-nums}
+  .sl .num small{font-size:16px;color:var(--soft);font-family:"Avenir Next",system-ui,sans-serif;margin-left:6px}
+  .sl input[type=range]{width:100%;margin:12px 0 4px;accent-color:var(--acc);height:28px}
+  .sl .hint{font-size:15px;color:var(--acc);min-height:0}
+  .sl.off{opacity:.55}
+  .sl.off .num{color:var(--off)}
+  .sl.off input{accent-color:var(--off)}
+  .sl.active{outline:3px solid var(--acc)}
+  .controls{margin-top:22px}
+  .recdot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--rec);margin-right:8px;animation:blink 1s infinite}
+  @keyframes blink{50%{opacity:.2}}
+
+  /* Mur */
+  .chips{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;align-items:center}
+  .chip{border:2px solid var(--ink);background:transparent;border-radius:999px;padding:8px 16px;font-size:16px;cursor:pointer}
+  .chip.sel{background:var(--ink);color:var(--card)}
+  .chip:disabled{opacity:.35}
+  .wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:8px}
+  .th{position:relative;border:0;padding:0;border-radius:10px;overflow:hidden;cursor:pointer;background:#E8DAC4;aspect-ratio:1/1}
+  .th img{width:100%;height:100%;object-fit:cover;display:block}
+  .th span{position:absolute;right:5px;bottom:5px;background:rgba(42,31,23,.75);color:#fff;font-size:13px;border-radius:999px;padding:2px 8px;font-variant-numeric:tabular-nums}
+  .th:hover{outline:3px solid var(--acc)}
+
+  /* Superpositions */
+  .overlay{position:fixed;inset:0;background:#241A13;display:none;z-index:50;color:#FBF4E8;
+    align-items:center;justify-content:center;flex-direction:column}
+  .overlay.show{display:flex}
+  #rec video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:.55}
+  #rec .say{position:relative;font-family:Georgia,serif;font-size:clamp(56px,10vw,150px);text-align:center;line-height:1.05;padding:0 4vw;text-shadow:0 4px 30px rgba(0,0,0,.5)}
+  #rec .next{position:relative;font-size:24px;margin-top:22px;opacity:.85}
+  #rec .meta{position:absolute;top:24px;left:28px;right:28px;display:flex;justify-content:space-between;font-size:20px;font-variant-numeric:tabular-nums}
+  #rec .bar{position:absolute;left:0;bottom:0;height:12px;background:var(--acc);width:0}
+  #rec .face-ok{display:inline-block;width:14px;height:14px;border-radius:50%;background:#777;margin-right:8px;vertical-align:middle}
+  #rec .face-ok.yes{background:#6FCF97}
+  #rec .stop{position:absolute;bottom:40px;right:28px}
+  #busy .big{font-family:Georgia,serif;font-size:120px;font-variant-numeric:tabular-nums}
+  #busy .lbl{font-size:24px;opacity:.85}
+  #lb img{max-width:min(86vw,86vh);max-height:78vh;border-radius:18px}
+  #lb .nums{display:flex;gap:22px;flex-wrap:wrap;justify-content:center;margin-top:18px;font-size:16px}
+  #lb .nums b{display:block;font-family:Georgia,serif;font-size:40px;font-weight:400;font-variant-numeric:tabular-nums}
+  #lb .x{position:absolute;top:22px;right:28px}
+  #lb .nav{position:absolute;top:50%;font-size:40px;background:none;border:0;color:#FBF4E8;cursor:pointer;padding:20px}
+  #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:14px 22px;border-radius:14px;
+    font-size:17px;max-width:90vw;display:none;z-index:80}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Mon visage</h1>
+    <div>
+      <div id="status">Chargement du modèle de visage…</div>
+      <div class="note">Tout reste dans ce navigateur : aucune image n'est envoyée.</div>
+    </div>
+  </header>
+
+  <!-- 1. Filmer -->
+  <section id="film">
+    <h2>1. Filmer</h2>
+    <div class="row">
+      <button class="btn acc" id="btnFilm" disabled>Filmer 20 s avec la webcam</button>
+      <label class="drop" id="drop1">ou dépose ici un clip de ton visage (ou clique pour choisir)
+        <input type="file" id="file1" accept="video/*">
+      </label>
+    </div>
+    <p class="note" style="margin:14px 0 0">Neuf consignes défilent : calme, sourire, bouche ouverte, « ou », sourcils levés, clignement, tourner à gauche, tourner à droite, calme. Une image toutes les 50 ms.</p>
+  </section>
+
+  <!-- 2-6. Piloter -->
+  <section id="pilot">
+    <h2>2. Piloter</h2>
+    <div class="faces">
+      <div class="face" id="face0">
+        <h3>Moi filmé <small class="count"></small></h3>
+        <div class="stage">
+          <canvas width="512" height="512"></canvas>
+          <div class="empty">Filme-toi ou dépose un clip pour commencer.</div>
+          <video class="pip" muted playsinline></video>
+          <div class="tag">En direct</div>
+        </div>
+        <div class="caption"></div>
+        <div class="warn"></div>
+      </div>
+      <div class="face" id="face1">
+        <h3>Deuxième visage <small class="count"></small></h3>
+        <div class="stage">
+          <canvas width="512" height="512"></canvas>
+          <label class="empty drop" id="drop2" style="border:0;border-radius:0">
+            Dépose un clip d'un deuxième visage<br><span style="font-size:16px">un personnage créé par une IA, ou quelqu'un qui a dit oui</span>
+            <input type="file" id="file2" accept="video/*">
+          </label>
+        </div>
+        <div class="caption"></div>
+        <div class="warn"></div>
+      </div>
+    </div>
+
+    <div class="sliders" id="sliders"></div>
+
+    <div class="row controls">
+      <button class="btn acc" id="btnPlay" disabled>Jouer avec la webcam</button>
+      <button class="btn light" id="btnCalm" disabled>Tout au calme</button>
+      <span style="flex:1"></span>
+      <button class="btn light" id="btnRec" disabled>Enregistrer</button>
+      <button class="btn light" id="btnLoop" disabled>Lire en boucle</button>
+      <button class="btn" id="btnDl" disabled>Télécharger</button>
+    </div>
+    <p class="note" id="recInfo" style="margin:12px 0 0"></p>
+  </section>
+
+  <!-- 3. Mur -->
+  <section id="wallSec">
+    <h2>3. Mur d'images</h2>
+    <div class="chips" id="chips"></div>
+    <div class="wall" id="wall"><p class="note">Les photos apparaîtront ici, triées du calme au plus marqué.</p></div>
+  </section>
+</main>
+
+<div class="overlay" id="rec">
+  <video muted playsinline></video>
+  <div class="meta"><span><i class="face-ok"></i><span class="who">Visage</span></span><span class="cnt"></span></div>
+  <div class="say"></div>
+  <div class="next"></div>
+  <button class="btn light stop" style="color:#FBF4E8;border-color:#FBF4E8">Annuler</button>
+  <div class="bar"></div>
+</div>
+
+<div class="overlay" id="busy"><div class="big">0 %</div><div class="lbl">Tri des images…</div></div>
+
+<div class="overlay" id="lb">
+  <button class="btn light x" style="color:#FBF4E8;border-color:#FBF4E8">Fermer</button>
+  <button class="nav" style="left:10px">‹</button>
+  <button class="nav" style="right:10px">›</button>
+  <img alt="">
+  <div class="nums"></div>
+</div>
+
+<div id="toast"></div>
+
+<script type="module">
+import { FilesetResolver, FaceLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
+
+const WASM  = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm";
+const MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+
+/* ---------- Réglages ---------- */
+const KEYS  = ["smile","mouth","ou","brows","blink","rot"];
+const FIVE  = ["smile","mouth","ou","brows","blink"];
+const LABEL = {smile:"Sourire",mouth:"Bouche",ou:"Ou",brows:"Sourcils",blink:"Clignement",rot:"Rotation",frown:"Froncement"};
+// Amplitude brute minimale pour considérer qu'une expression existe dans le clip
+const MINR  = {smile:.25,mouth:.20,ou:.20,brows:.12,blink:.35,rot:.06,frown:.15};
+const HINT  = {
+  smile:"Pas de vrai sourire dans ton clip. Refilme en souriant largement, dents visibles, pendant 2 secondes.",
+  mouth:"Pas de bouche grande ouverte. Refilme en ouvrant grand, comme pour dire « aaah ».",
+  ou:"Pas de « ou ». Refilme en avançant les lèvres en rond, comme pour dire « ou ».",
+  brows:"Pas de sourcils levés. Refilme en levant franchement les sourcils, l'air surpris.",
+  blink:"Pas de clignement net. Refilme en fermant bien les deux yeux une seconde.",
+  rot:"Pas de rotation. Refilme en tournant nettement la tête à gauche puis à droite."
+};
+const SCRIPT = [ // [consigne, durée en s] : total 20 s
+  ["Visage calme",2.5],["Souris",2.2],["Ouvre grand la bouche",2.2],["Fais « ou »",2.2],
+  ["Lève les sourcils",2.2],["Cligne des yeux",2.0],["Tourne à gauche",2.2],["Tourne à droite",2.2],["Visage calme",2.3]
+];
+const FPS = 20, TICK = 1000/FPS, REC_S = 20, MAX_CLIP_S = 30, STEP_MAX = 10, OUT = 512, THUMB = 176, MAX_PERF_S = 60;
+
+/* ---------- Outils ---------- */
+const $ = s => document.querySelector(s);
+const clamp = (v,a,b) => Math.min(b, Math.max(a, v));
+const median = a => { if(!a.length) return 0; const s=[...a].sort((x,y)=>x-y); const m=s.length>>1; return s.length%2 ? s[m] : (s[m-1]+s[m])/2; };
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+const toBlob = (c,q) => new Promise(r=>c.toBlob(r,"image/jpeg",q));
+let toastT;
+function toast(msg, ms=4500){ const t=$("#toast"); t.textContent=msg; t.style.display="block"; clearTimeout(toastT); toastT=setTimeout(()=>t.style.display="none", ms); }
+function setStatus(msg, ok=false){ const s=$("#status"); s.textContent=msg; s.classList.toggle("ok", ok); }
+
+/* ---------- Modèle ---------- */
+let landmarker = null, lastTs = 0;
+const nextTs = () => { const t = Math.max(Math.round(performance.now()), lastTs+1); lastTs = t; return t; };
+async function loadModel(){
+  const fs = await FilesetResolver.forVisionTasks(WASM);
+  const opts = d => ({ baseOptions:{ modelAssetPath:MODEL, delegate:d }, runningMode:"VIDEO", numFaces:1,
+    outputFaceBlendshapes:true, outputFacialTransformationMatrixes:false });
+  try { landmarker = await FaceLandmarker.createFromOptions(fs, opts("GPU")); }
+  catch(e){ landmarker = await FaceLandmarker.createFromOptions(fs, opts("CPU")); }
+}
+function detect(src){ try { return landmarker.detectForVideo(src, nextTs()); } catch(e){ console.warn(e); return null; } }
+
+/* Mesures brutes sur une image : blendshapes + position du nez pour la rotation */
+function measure(res, w, h){
+  if(!res || !res.faceLandmarks?.length || !res.faceBlendshapes?.length) return null;
+  const b = {}; for(const c of res.faceBlendshapes[0].categories) b[c.categoryName] = c.score;
+  const g = n => b[n] || 0;
+  const L = res.faceLandmarks[0], P = i => [L[i].x*w, L[i].y*h];
+  const [nx,ny]=P(1), [lx,ly]=P(234), [rx,ry]=P(454), [tx,ty]=P(10), [cx,cy]=P(152);
+  const fw = Math.hypot(rx-lx, ry-ly) || 1, fh = Math.hypot(cx-tx, cy-ty) || 1;
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(const p of L){ const X=p.x*w, Y=p.y*h; if(X<x0)x0=X; if(X>x1)x1=X; if(Y<y0)y0=Y; if(Y>y1)y1=Y; }
+  return {
+    raw:{
+      smile:(g("mouthSmileLeft")+g("mouthSmileRight"))/2,
+      mouth:g("jawOpen"),
+      ou:.7*g("mouthPucker")+.3*g("mouthFunnel"),
+      brows:(2*g("browInnerUp")+g("browOuterUpLeft")+g("browOuterUpRight"))/4,
+      blink:(g("eyeBlinkLeft")+g("eyeBlinkRight"))/2,
+      rot:(nx-(lx+rx)/2)/fw,              // < 0 : tournée vers la gauche de l'écran
+      frown:(g("browDownLeft")+g("browDownRight"))/2,
+      pitch:(ny-ty)/fh
+    },
+    box:{x0,y0,x1,y1}
+  };
+}
+
+/* Valeurs 0–100 (Rotation −100…+100) à partir d'un état calme et des amplitudes d'un clip */
+function normVec(raw, calm, clip){
+  const n = {};
+  for(const k of FIVE) n[k] = clamp((raw[k]-calm[k]) / Math.max(clip.range[k], MINR[k]) * 100, 0, 100);
+  const d = raw.rot - calm.rot;
+  n.rot = d >= 0 ? Math.min(100, d/Math.max(clip.rotR-clip.calm.rot, MINR.rot)*100)
+                 : -Math.min(100, -d/Math.max(clip.calm.rot-clip.rotL, MINR.rot)*100);
+  n.frown = clamp((raw.frown-calm.frown) / Math.max(clip.range.frown, MINR.frown) * 100, 0, 150);
+  n.pitch = (raw.pitch-calm.pitch) / clip.pitchSpread;
+  return n;
+}
+
+/* ---------- Capture ---------- */
+const grabCanvas = document.createElement("canvas");
+const grabCtx = grabCanvas.getContext("2d", { willReadFrequently:false });
+function sizeGrab(vw, vh, maxW=960){ const s=Math.min(1, maxW/vw); grabCanvas.width=Math.round(vw*s); grabCanvas.height=Math.round(vh*s); }
+function grab(video, mirror){
+  const W=grabCanvas.width, H=grabCanvas.height;
+  grabCtx.save();
+  if(mirror){ grabCtx.translate(W,0); grabCtx.scale(-1,1); }
+  grabCtx.drawImage(video, 0, 0, W, H);
+  grabCtx.restore();
+  const m = measure(detect(grabCanvas), W, H);
+  return m;
+}
+
+let camStream = null;
+async function openCam(){
+  if(camStream && camStream.active) return camStream;
+  camStream = await navigator.mediaDevices.getUserMedia({ video:{ width:{ideal:1280}, height:{ideal:720}, facingMode:"user" }, audio:false });
+  return camStream;
+}
+function closeCam(){ if(camStream){ camStream.getTracks().forEach(t=>t.stop()); camStream=null; } }
+
+/* 1. Filmer 20 s depuis la webcam, en prélevant une image toutes les 50 ms */
+let cancelRec = false;
+async function filmWebcam(){
+  if(!camOk){ toast(CAM_MSG, 8000); return; }
+  stopPlay();
+  let stream;
+  try { stream = await openCam(); } catch(e){ toast("Impossible d'ouvrir la webcam : " + e.message + ". Autorise la caméra pour cette page."); return; }
+  const ov = $("#rec"), v = ov.querySelector("video"), say = ov.querySelector(".say"), next = ov.querySelector(".next"),
+        cnt = ov.querySelector(".cnt"), bar = ov.querySelector(".bar"), dot = ov.querySelector(".face-ok"), who = ov.querySelector(".who");
+  v.srcObject = stream; await v.play();
+  cancelRec = false; ov.classList.add("show"); bar.style.width="0"; who.textContent="Visage"; cnt.textContent="";
+  for(const n of [3,2,1]){ say.textContent=n; next.textContent="Prochaine consigne : " + SCRIPT[0][0]; await sleep(800); if(cancelRec) break; }
+  if(cancelRec){ ov.classList.remove("show"); closeCam(); return; }
+  sizeGrab(v.videoWidth, v.videoHeight);
+  const W = grabCanvas.width, H = grabCanvas.height, samples = [];
+  const bounds = []; { let a=0; for(const [,d] of SCRIPT){ bounds.push([a,a+d]); a+=d; } }
+  const t0 = performance.now(); let due = t0, shots = 0;
+  await new Promise(resolve => {
+    function loop(){
+      if(cancelRec) return resolve();
+      const now = performance.now(), el = (now-t0)/1000;
+      if(el >= REC_S) return resolve();
+      let phase = bounds.findIndex(([a,b]) => el>=a && el<b); if(phase < 0) phase = SCRIPT.length-1;
+      say.textContent = SCRIPT[phase][0];
+      next.textContent = phase < SCRIPT.length-1 ? "Ensuite : " + SCRIPT[phase+1][0] : "Dernière consigne";
+      bar.style.width = (el/REC_S*100) + "%";
+      if(now >= due){
+        due += TICK; if(now - due > TICK) due = now + TICK;
+        shots++;
+        const m = grab(v, true);
+        dot.classList.toggle("yes", !!m);
+        if(m) samples.push({ t:el, phase, inPhase: el-bounds[phase][0], blob: toBlob(grabCanvas,.88), raw:m.raw, box:m.box });
+        cnt.textContent = `${Math.ceil(REC_S-el)} s · ${samples.length} images`;
+      }
+      requestAnimationFrame(loop);
+    }
+    loop();
+  });
+  ov.classList.remove("show"); closeCam();
+  if(cancelRec) return;
+  await finishClip(0, samples, W, H, "webcam");
+}
+
+/* Clip déposé : on le lit par sauts de 50 ms */
+async function samplesFromFile(file, onProgress){
+  const v = document.createElement("video");
+  v.muted = true; v.playsInline = true; v.preload = "auto";
+  const url = URL.createObjectURL(file); v.src = url;
+  await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error("format vidéo non lisible")); });
+  if(!isFinite(v.duration)){ // WebM sans durée : on force le calcul
+    await new Promise(r => { v.ontimeupdate = () => { v.ontimeupdate=null; r(); }; v.currentTime = 1e7; setTimeout(r, 3000); });
+  }
+  const dur = Math.min(isFinite(v.duration) ? v.duration : MAX_CLIP_S, MAX_CLIP_S);
+  sizeGrab(v.videoWidth, v.videoHeight);
+  const W = grabCanvas.width, H = grabCanvas.height, samples = [];
+  const seek = t => new Promise(r => { let done=false; const f=()=>{ if(done) return; done=true; v.removeEventListener("seeked",f); r(); };
+    v.addEventListener("seeked", f); v.currentTime = t; setTimeout(f, 2000); });
+  for(let t = 0; t < dur; t += 1/FPS){
+    await seek(t);
+    const m = grab(v, false);
+    if(m) samples.push({ t, blob: toBlob(grabCanvas,.88), raw:m.raw, box:m.box });
+    onProgress(t/dur);
+  }
+  URL.revokeObjectURL(url);
+  return { samples, W, H, cut: v.duration > MAX_CLIP_S + .05 };
+}
+
+/* 2. Trier : recadrer, mesurer, échelonner sur le clip */
+async function buildClip(samples, W, H, onProgress){
+  // Cadre fixe pour tout le clip (jamais de recadrage image par image)
+  const cxs = samples.map(s=>(s.box.x0+s.box.x1)/2), cys = samples.map(s=>(s.box.y0+s.box.y1)/2),
+        szs = samples.map(s=>Math.max(s.box.x1-s.box.x0, s.box.y1-s.box.y0));
+  const S = Math.min(median(szs)*1.8, W, H);
+  const sx = clamp(median(cxs)-S/2, 0, W-S), sy = clamp(median(cys)-S/2, 0, H-S);
+  const c = document.createElement("canvas"); c.width = c.height = OUT; const cx = c.getContext("2d");
+  const t = document.createElement("canvas"); t.width = t.height = THUMB; const tx = t.getContext("2d");
+  cx.imageSmoothingQuality = tx.imageSmoothingQuality = "high";
+  const frames = [];
+  for(let i=0; i<samples.length; i++){
+    const s = samples[i], blob = await s.blob;
+    const bmp = await createImageBitmap(blob);
+    cx.drawImage(bmp, sx, sy, S, S, 0, 0, OUT, OUT); bmp.close();
+    tx.drawImage(c, 0, 0, THUMB, THUMB);
+    const [b1, b2] = await Promise.all([toBlob(c,.9), toBlob(t,.82)]);
+    const img = new Image(); img.src = URL.createObjectURL(b1);
+    frames.push({ i, t:s.t, img, url:img.src, thumb:URL.createObjectURL(b2), raw:s.raw, phase:s.phase, inPhase:s.inPhase });
+    s.blob = null;
+    if(i%8===0) onProgress(i/samples.length);
+  }
+  await Promise.all(frames.map(f => f.img.decode().catch(()=>{})));
+
+  // Visage calme : de préférence les consignes « calme » (sans froncement), sinon les images les moins expressives
+  const medRot = median(frames.map(f=>f.raw.rot));
+  const act = f => f.raw.smile+f.raw.mouth+f.raw.ou+f.raw.brows+.5*f.raw.blink+1.5*f.raw.frown+3*Math.abs(f.raw.rot-medRot);
+  let pool = frames.filter(f => (f.phase===0 || f.phase===SCRIPT.length-1) && f.inPhase > .6);
+  if(pool.length >= 8) pool = [...pool].sort((a,b)=>act(a)-act(b)).slice(0, Math.max(5, Math.round(pool.length*.6)));
+  else pool = [...frames].sort((a,b)=>act(a)-act(b)).slice(0, Math.max(5, Math.round(frames.length*.15)));
+  const calm = {};
+  for(const k of [...KEYS,"frown","pitch"]) calm[k] = median(pool.map(f=>f.raw[k]));
+  const range = {}, missing = {};
+  for(const k of [...FIVE,"frown"]) range[k] = Math.max(...frames.map(f=>f.raw[k])) - calm[k];
+  const rotL = Math.min(...frames.map(f=>f.raw.rot)), rotR = Math.max(...frames.map(f=>f.raw.rot));
+  for(const k of FIVE) missing[k] = range[k] < MINR[k];
+  const leftOk = calm.rot-rotL >= MINR.rot, rightOk = rotR-calm.rot >= MINR.rot;
+  missing.rot = !leftOk && !rightOk;
+  const pm = frames.reduce((a,f)=>a+f.raw.pitch,0)/frames.length;
+  const pitchSpread = Math.max(.02, Math.sqrt(frames.reduce((a,f)=>a+(f.raw.pitch-pm)**2,0)/frames.length));
+  const clip = { frames, calm, range, rotL, rotR, missing, leftOk, rightOk, pitchSpread };
+  for(const f of frames) f.n = normVec(f.raw, calm, clip);
+  return clip;
+}
+
+function freeClip(clip){ if(!clip) return; for(const f of clip.frames){ URL.revokeObjectURL(f.url); URL.revokeObjectURL(f.thumb); } }
+
+async function finishClip(which, samples, W, H, src){
+  if(samples.length < 40){ toast("Trop peu d'images avec un visage visible (" + samples.length + "). Refilme bien en face, avec de la lumière."); return; }
+  const busy = $("#busy"), big = busy.querySelector(".big"), lbl = busy.querySelector(".lbl");
+  busy.classList.add("show"); lbl.textContent = "Tri des " + samples.length + " images…"; big.textContent = "0 %";
+  try {
+    const clip = await buildClip(samples, W, H, p => big.textContent = Math.round(p*100) + " %");
+    setClip(which, clip);
+  } catch(e){ console.error(e); toast("Le tri a échoué : " + e.message); }
+  busy.classList.remove("show");
+}
+
+async function loadFile(which, file){
+  if(!file) return;
+  if(!landmarker){ toast("Le modèle n'est pas encore chargé."); return; }
+  if(!file.type.startsWith("video/") && !/\.(webm|mp4|mov|m4v|mkv)$/i.test(file.name)){ toast("Dépose un fichier vidéo."); return; }
+  stopPlay();
+  const busy = $("#busy"), big = busy.querySelector(".big"), lbl = busy.querySelector(".lbl");
+  busy.classList.add("show"); lbl.textContent = "Lecture du clip, 20 images par seconde…"; big.textContent = "0 %";
+  try {
+    const { samples, W, H, cut } = await samplesFromFile(file, p => big.textContent = Math.round(p*100) + " %");
+    busy.classList.remove("show");
+    if(cut) toast("Clip long : seules les 30 premières secondes sont utilisées.");
+    await finishClip(which, samples, W, H, "file");
+  } catch(e){ busy.classList.remove("show"); toast("Clip illisible : " + e.message); }
+}
+
+/* ---------- Visages à l'écran ---------- */
+const faces = [0,1].map(i => {
+  const el = $("#face"+i), canvas = el.querySelector("canvas");
+  return { el, canvas, ctx:canvas.getContext("2d"), clip:null, cur:-1, want:-1 };
+});
+
+function setClip(which, clip){
+  const f = faces[which];
+  freeClip(f.clip);
+  f.clip = clip; f.cur = -1; f.want = -1;
+  f.el.querySelector(".empty").style.display = "none";
+  f.el.querySelector(".count").textContent = clip.frames.length + " photos";
+  const miss = KEYS.filter(k => clip.missing[k]);
+  let warn = "";
+  if(which === 1 && miss.length) warn = "Ce clip n'a pas : " + miss.map(k=>LABEL[k].toLowerCase()).join(", ") + ". Il restera calme sur ces curseurs.";
+  if(which === 0){
+    const side = !clip.missing.rot && (!clip.leftOk || !clip.rightOk) ? "Tu n'as tourné que d'un côté : tourne aussi vers la " + (clip.leftOk ? "droite." : "gauche.") : "";
+    warn = side;
+  }
+  f.el.querySelector(".warn").textContent = warn;
+  if(which === 0){ refreshSliders(); $("#btnPlay").disabled = false; $("#btnCalm").disabled = false; $("#btnRec").disabled = false;
+    $("#btnFilm").textContent = "Refilmer 20 s"; }
+  buildChips(); renderWall();
+  dirty = true;
+}
+
+function drawFace(f){
+  const fr = f.clip.frames[f.cur];
+  if(fr.img.complete) f.ctx.drawImage(fr.img, 0, 0, OUT, OUT);
+  else fr.img.onload = () => { if(f.clip && f.clip.frames[f.cur] === fr) f.ctx.drawImage(fr.img, 0, 0, OUT, OUT); };
+  f.el.querySelector(".caption").textContent =
+    `Photo ${fr.i+1} / ${f.clip.frames.length} · ${fr.t.toFixed(2)} s   ·   ` +
+    KEYS.map(k => LABEL[k] + " " + Math.round(fr.n[k])).join("  ·  ");
+}
+
+/* 4. Correspondance : la meilleure vraie photo pour une cible */
+function bestFrame(clip, target, active, cur){
+  const cf = cur >= 0 ? clip.frames[cur] : null, live = active === "live";
+  let best = 0, bc = Infinity;
+  for(let i=0; i<clip.frames.length; i++){
+    const f = clip.frames[i]; let c = 0;
+    for(const k of KEYS){
+      const tv = clip.missing[k] ? 0 : (target[k] || 0);
+      const w = live ? 1.5 : (k === active ? 4 : 1);
+      const d = (f.n[k]-tv)/100; c += w*d*d;
+    }
+    const fr = f.n.frown/100; c += 2*fr*fr;                 // jamais l'air en colère
+    if(live && target.pitch != null){ const dp = clamp(f.n.pitch-target.pitch,-4,4); c += .03*dp*dp; }
+    else if(cf){                                             // la tête reste proche de la dernière image
+      const dp = clamp(f.n.pitch-cf.n.pitch,-4,4); c += .03*dp*dp;
+      if(active !== "rot"){ const dr = (f.n.rot-cf.n.rot)/100; c += .8*dr*dr; }
+    }
+    if(cf) c += .004*Math.min(Math.abs(i-cur), 60)/60;      // à égalité, rester près dans le temps
+    if(c < bc){ bc = c; best = i; }
+  }
+  return best;
+}
+// Proche : on avance image par image. Loin : on coupe.
+const stepTo = (cur, want) => (cur < 0 || Math.abs(want-cur) > STEP_MAX) ? want : cur + Math.sign(want-cur);
+
+/* ---------- Curseurs ---------- */
+const target = { smile:0, mouth:0, ou:0, brows:0, blink:0, rot:0 };
+let active = "smile", dirty = false;
+const sl = {};
+function buildSliders(){
+  const box = $("#sliders");
+  for(const k of KEYS){
+    const d = document.createElement("div"); d.className = "sl off";
+    d.innerHTML = `<div class="top"><span class="name">${LABEL[k]}</span><span class="num">0</span></div>
+      <input type="range" min="${k==="rot"?-100:0}" max="100" value="0" step="1" disabled>
+      <div class="hint"></div>`;
+    const input = d.querySelector("input");
+    input.addEventListener("input", () => {
+      target[k] = +input.value; active = k; dirty = true;
+      showNum(k); markActive();
+      if(wallKey !== k){ wallKey = k; buildChips(); renderWall(); }
+    });
+    box.appendChild(d);
+    sl[k] = { d, input, num:d.querySelector(".num"), hint:d.querySelector(".hint") };
+  }
+}
+function showNum(k){
+  const v = Math.round(target[k]);
+  if(k === "rot") sl[k].num.innerHTML = Math.abs(v) + (v ? `<small>${v<0?"gauche":"droite"}</small>` : "");
+  else sl[k].num.textContent = v;
+}
+function markActive(){ for(const k of KEYS) sl[k].d.classList.toggle("active", active === k); }
+function refreshSliders(){
+  const clip = faces[0].clip, locked = mode !== "sliders";
+  for(const k of KEYS){
+    const miss = !clip || clip.missing[k];
+    sl[k].d.classList.toggle("off", miss);
+    sl[k].input.disabled = miss || locked;
+    sl[k].hint.textContent = clip && miss ? HINT[k] : "";
+    sl[k].input.value = target[k]; showNum(k);
+  }
+  markActive();
+}
+function syncSliderDisplay(){ for(const k of KEYS){ sl[k].input.value = target[k]; showNum(k); } }
+
+/* ---------- Mur d'images ---------- */
+let wallKey = "smile", wallFace = 0, lbList = [], lbIdx = 0;
+function buildChips(){
+  const box = $("#chips"); box.innerHTML = "";
+  for(const k of [...KEYS, "frown"]){
+    const b = document.createElement("button"); b.className = "chip" + (wallKey===k?" sel":""); b.textContent = LABEL[k];
+    b.onclick = () => { wallKey = k; buildChips(); renderWall(); };
+    box.appendChild(b);
+  }
+  const sep = document.createElement("span"); sep.style.flex = "1"; box.appendChild(sep);
+  for(const i of [0,1]){
+    const b = document.createElement("button"); b.className = "chip" + (wallFace===i?" sel":"");
+    b.textContent = i ? "Deuxième visage" : "Moi filmé"; b.disabled = !faces[i].clip;
+    b.onclick = () => { wallFace = i; buildChips(); renderWall(); };
+    box.appendChild(b);
+  }
+}
+const wallVal = (f, k) => k === "rot" ? Math.abs(f.n.rot) : f.n[k];
+function renderWall(){
+  const clip = faces[wallFace].clip, wall = $("#wall");
+  if(!clip){ return; }
+  lbList = [...clip.frames].sort((a,b) => wallVal(a,wallKey) - wallVal(b,wallKey) || a.i - b.i);
+  const frag = document.createDocumentFragment();
+  lbList.forEach((f, j) => {
+    const b = document.createElement("button"); b.className = "th";
+    const v = Math.round(wallKey==="rot" ? f.n.rot : f.n[wallKey]);
+    b.innerHTML = `<img loading="lazy" src="${f.thumb}" alt=""><span>${v}</span>`;
+    b.onclick = () => openLb(j);
+    frag.appendChild(b);
+  });
+  wall.innerHTML = ""; wall.appendChild(frag);
+}
+function openLb(j){
+  lbIdx = (j + lbList.length) % lbList.length; const f = lbList[lbIdx], lb = $("#lb");
+  lb.querySelector("img").src = f.url;
+  lb.querySelector(".nums").innerHTML = [...KEYS, "frown"].map(k =>
+    `<div>${LABEL[k]}<b>${Math.round(f.n[k])}</b></div>`).join("") + `<div>Temps<b>${f.t.toFixed(2)} s</b></div>`;
+  lb.classList.add("show");
+}
+$("#lb .x").onclick = () => $("#lb").classList.remove("show");
+$("#lb").addEventListener("click", e => { if(e.target.id === "lb") $("#lb").classList.remove("show"); });
+const [lbPrev, lbNext] = document.querySelectorAll("#lb .nav");
+lbPrev.onclick = () => openLb(lbIdx-1); lbNext.onclick = () => openLb(lbIdx+1);
+addEventListener("keydown", e => {
+  if(!$("#lb").classList.contains("show")) return;
+  if(e.key === "Escape") $("#lb").classList.remove("show");
+  if(e.key === "ArrowLeft") openLb(lbIdx-1);
+  if(e.key === "ArrowRight") openLb(lbIdx+1);
+});
+
+/* ---------- 6. Jouer ---------- */
+let mode = "sliders";           // sliders | calib | live | replay
+let liveCalm = null, liveRAF = 0;
+async function startPlay(){
+  if(mode === "calib" || mode === "live"){ stopPlay(); return; }
+  if(!faces[0].clip) return;
+  if(!camOk){ toast(CAM_MSG, 8000); return; }
+  stopLoop();
+  let stream;
+  try { stream = await openCam(); } catch(e){ toast("Impossible d'ouvrir la webcam : " + e.message); return; }
+  const pip = faces[0].el.querySelector(".pip"), ov = $("#rec"), v = ov.querySelector("video");
+  // La vignette en direct reste visible : c'est elle qu'on analyse (une vidéo cachée peut être mise en pause)
+  v.srcObject = stream; pip.srcObject = stream; pip.style.display = "block";
+  await Promise.all([v.play(), pip.play()]);
+  sizeGrab(pip.videoWidth, pip.videoHeight, 640);
+  mode = "calib"; refreshSliders(); $("#btnPlay").textContent = "Arrêter de jouer"; $("#btnPlay").classList.add("on");
+  const say = ov.querySelector(".say"), next = ov.querySelector(".next"), cnt = ov.querySelector(".cnt"),
+        bar = ov.querySelector(".bar"), dot = ov.querySelector(".face-ok");
+  ov.querySelector(".who").textContent = "Visage";
+  ov.classList.add("show"); say.textContent = "Garde un visage calme"; next.textContent = "Ne bouge pas, je prends ton zéro"; bar.style.width = "0";
+  cancelRec = false;
+  const calibS = [], t0 = performance.now();
+  let lastVT = -1;
+  const loop = () => {
+    if(mode !== "calib" && mode !== "live") return;
+    liveRAF = requestAnimationFrame(loop);
+    if(pip.currentTime === lastVT) return; lastVT = pip.currentTime;
+    const m = grab(pip, true);
+    if(mode === "calib"){
+      if(cancelRec){ stopPlay(); return; }
+      const el = (performance.now()-t0)/1000;
+      dot.classList.toggle("yes", !!m);
+      if(m) calibS.push(m.raw);
+      cnt.textContent = Math.max(0, Math.ceil(3-el)) + " s"; bar.style.width = clamp(el/3*100,0,100) + "%";
+      if(el >= 3){
+        if(calibS.length < 15){ toast("Je ne vois pas bien ton visage. Mets-toi face à la caméra, avec de la lumière."); stopPlay(); return; }
+        liveCalm = {}; for(const k of [...KEYS,"frown","pitch"]) liveCalm[k] = median(calibS.map(r=>r[k]));
+        mode = "live"; active = "live"; markActive(); ov.classList.remove("show");
+        faces[0].el.querySelector(".tag").style.display = "block";
+        setStatus("Tu joues : fais tes expressions.", true);
+      }
+    } else if(m){
+      const n = normVec(m.raw, liveCalm, faces[0].clip);
+      for(const k of KEYS) target[k] = .5*target[k] + .5*n[k];
+      target.pitch = target.pitch == null ? n.pitch : .5*target.pitch + .5*n.pitch;
+      dirty = true; syncSliderDisplay();
+    }
+  };
+  loop();
+}
+function stopPlay(){
+  if(mode !== "calib" && mode !== "live") return;
+  cancelAnimationFrame(liveRAF); mode = "sliders"; delete target.pitch;
+  $("#rec").classList.remove("show"); closeCam();
+  const pip = faces[0].el.querySelector(".pip"); pip.style.display = "none"; pip.srcObject = null;
+  faces[0].el.querySelector(".tag").style.display = "none";
+  $("#btnPlay").textContent = "Jouer avec la webcam"; $("#btnPlay").classList.remove("on");
+  active = "smile"; refreshSliders(); setStatus("Prêt.", true);
+}
+
+/* ---------- 8. Enregistrer, lire en boucle, télécharger ---------- */
+let perf = [], recording = false, recT0 = 0, loopT0 = 0;
+function toggleRec(){
+  if(recording){ recording = false; $("#btnRec").innerHTML = "Enregistrer"; $("#btnRec").classList.remove("on"); afterRec(); return; }
+  stopLoop();
+  perf = []; recording = true; recT0 = performance.now();
+  $("#btnRec").innerHTML = '<span class="recdot"></span>Arrêter'; $("#btnRec").classList.add("on");
+  $("#btnLoop").disabled = $("#btnDl").disabled = true;
+}
+function afterRec(){
+  const ok = perf.length >= 4;
+  $("#btnLoop").disabled = $("#btnDl").disabled = !ok;
+  $("#recInfo").textContent = ok ? `Séquence enregistrée : ${(perf.length/FPS).toFixed(1)} s.` : "Séquence trop courte.";
+}
+function toggleLoop(){
+  if(mode === "replay"){ stopLoop(); return; }
+  if(!perf.length) return;
+  stopPlay(); if(recording) toggleRec();
+  mode = "replay"; loopT0 = performance.now(); refreshSliders();
+  $("#btnLoop").textContent = "Arrêter la boucle"; $("#btnLoop").classList.add("on"); $("#btnRec").disabled = true;
+}
+function stopLoop(){
+  if(mode !== "replay") return;
+  mode = "sliders"; delete target.pitch; active = "smile"; refreshSliders();
+  $("#btnLoop").textContent = "Lire en boucle"; $("#btnLoop").classList.remove("on"); $("#btnRec").disabled = !faces[0].clip;
+}
+
+async function download(){
+  if(!perf.length){ toast("Enregistre d'abord une séquence."); return; }
+  const mime = ["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+  if(!mime){ toast("Ce navigateur ne sait pas créer de WebM. Essaie Chrome ou Firefox."); return; }
+  const btn = $("#btnDl"); btn.disabled = true; btn.textContent = "Création des WebM…";
+  const jobs = faces.map((f,i) => f.clip ? renderWebm(f, i, mime) : null).filter(Boolean);
+  await Promise.all(jobs);
+  btn.disabled = false; btn.textContent = "Télécharger";
+  toast(jobs.length > 1 ? "Deux WebM téléchargés, un par visage." : "WebM téléchargé.");
+}
+// Rejoue la séquence image par image, à 20 i/s, avec exactement les photos choisies
+function renderWebm(face, idx, mime){
+  return new Promise(resolve => {
+    const c = document.createElement("canvas"); c.width = c.height = OUT; const ctx = c.getContext("2d");
+    const stream = c.captureStream(FPS), mr = new MediaRecorder(stream, { mimeType:mime, videoBitsPerSecond:5e6 }), chunks = [];
+    mr.ondataavailable = e => e.data.size && chunks.push(e.data);
+    mr.onstop = () => {
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(chunks, {type:"video/webm"}));
+      a.download = `visage-${idx+1}.webm`; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000); resolve();
+    };
+    let cur = -1, want = -1, i = 0, lastTarget = null;
+    const frameAt = j => {
+      const e = perf[j];
+      if(e.cur[idx] != null && e.clip[idx] === face.clip) return e.cur[idx];
+      if(e.target !== lastTarget){ want = bestFrame(face.clip, e.target, e.active, cur); lastTarget = e.target; }
+      return stepTo(cur, want);
+    };
+    cur = frameAt(0); ctx.drawImage(face.clip.frames[cur].img, 0, 0, OUT, OUT);
+    mr.start(250);
+    const iv = setInterval(() => {
+      i++;
+      if(i >= perf.length){ clearInterval(iv); setTimeout(() => mr.stop(), 2*TICK); return; }
+      cur = frameAt(i); ctx.drawImage(face.clip.frames[cur].img, 0, 0, OUT, OUT);
+    }, TICK);
+  });
+}
+
+/* ---------- Horloge : 20 fois par seconde ---------- */
+let lastSnap = null, snap = null;
+setInterval(() => {
+  if(mode === "replay" && perf.length){
+    const j = Math.floor((performance.now()-loopT0)/TICK) % perf.length, e = perf[j];
+    if(e.target !== lastSnap){ Object.assign(target, e.target); if(e.target.pitch == null) delete target.pitch;
+      active = e.active; lastSnap = e.target; dirty = true; syncSliderDisplay(); markActive(); }
+  }
+  if(dirty){ for(const f of faces) if(f.clip) f.want = bestFrame(f.clip, target, active, f.cur); dirty = false; snap = null; }
+  for(const f of faces){
+    if(!f.clip || f.want < 0 || f.cur === f.want) continue;
+    f.cur = stepTo(f.cur, f.want); drawFace(f);
+  }
+  if(recording){
+    if(!snap) snap = { ...target };
+    perf.push({ target:snap, active, cur:faces.map(f=>f.clip ? f.cur : null), clip:faces.map(f=>f.clip) });
+    const s = (performance.now()-recT0)/1000;
+    $("#recInfo").innerHTML = `<span class="recdot"></span>Enregistrement : ${s.toFixed(1)} s`;
+    if(s >= MAX_PERF_S) toggleRec();
+  }
+}, TICK);
+
+/* ---------- Branchements ---------- */
+buildSliders(); buildChips();
+$("#btnFilm").onclick = filmWebcam;
+$("#rec .stop").onclick = () => { cancelRec = true; };
+$("#btnPlay").onclick = startPlay;
+$("#btnCalm").onclick = () => { for(const k of KEYS) target[k] = 0; active = "smile"; dirty = true; refreshSliders(); };
+$("#btnRec").onclick = toggleRec;
+$("#btnLoop").onclick = toggleLoop;
+$("#btnDl").onclick = download;
+function wireDrop(zone, input, which){
+  input.addEventListener("change", () => { loadFile(which, input.files[0]); input.value = ""; });
+  const host = which === 0 ? $("#film") : faces[1].el.querySelector(".stage");
+  host.addEventListener("dragover", e => { e.preventDefault(); zone.classList.add("hover"); });
+  host.addEventListener("dragleave", () => zone.classList.remove("hover"));
+  host.addEventListener("drop", e => { e.preventDefault(); zone.classList.remove("hover"); loadFile(which, e.dataTransfer.files[0]); });
+}
+wireDrop($("#drop1"), $("#file1"), 0);
+wireDrop($("#drop2"), $("#file2"), 1);
+// Double-clic sur le deuxième visage : choisir un autre clip
+faces[1].el.querySelector(".stage").addEventListener("dblclick", () => faces[1].clip && $("#file2").click());
+
+// La caméra n'existe que dans une page sécurisée (https, ou fichier ouvert dans Chrome/Firefox sur ordinateur)
+const camOk = !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+const CAM_MSG = "La caméra est bloquée ici. Ouvre ce fichier dans Chrome ou Firefox sur ordinateur, ou depuis une adresse https sur iPhone. Tu peux déjà déposer un clip.";
+loadModel()
+  .then(() => {
+    $("#btnFilm").disabled = false;
+    if(camOk) setStatus("Prêt. Filme-toi ou dépose un clip.", true);
+    else setStatus(CAM_MSG);
+  })
+  .catch(e => { console.error(e); toast("Le modèle de visage n'a pas pu se charger, les boutons restent inactifs.", 8000); setStatus("Le modèle n'a pas pu se charger : vérifie la connexion internet (il vient du CDN de Google)."); });
+</script>
+</body>
+</html>
