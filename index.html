@@ -33,6 +33,18 @@
   .drop.hover{border-color:var(--acc);background:var(--acc-soft);color:var(--ink)}
   input[type=file]{display:none}
 
+  .takes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+  .take{text-align:left;border:2px solid var(--ink);background:transparent;border-radius:18px;padding:14px 18px;cursor:pointer}
+  .take b{display:block;font-size:20px}
+  .take span{display:block;font-size:14px;color:var(--soft);margin-top:4px}
+  .take em{font-style:normal;font-size:14px;color:var(--ok);font-weight:600}
+  .take.first{background:var(--acc);border-color:var(--acc);color:#fff}
+  .take.first span{color:#FBE9DC}
+  .take:disabled{opacity:.35;cursor:not-allowed}
+  .cov{display:flex;gap:3px;align-items:flex-end;height:30px;margin-top:6px}
+  .cov i{flex:1;background:var(--ok);border-radius:3px 3px 0 0;min-height:2px;opacity:.75}
+  .cov i.low{background:var(--acc)}
+  .covlbl{display:flex;justify-content:space-between;font-size:12px;color:var(--soft)}
   /* Visages */
   .faces{display:grid;grid-template-columns:1fr 1fr;gap:22px}
   @media (max-width:900px){.faces{grid-template-columns:1fr}}
@@ -114,13 +126,14 @@
   <!-- 1. Filmer -->
   <section id="film">
     <h2>1. Filmer</h2>
-    <div class="row">
-      <button class="btn acc" id="btnFilm" disabled>Filmer 20 s avec la webcam</button>
-      <label class="drop" id="drop1">ou dépose ici un clip de ton visage (ou clique pour choisir)
+    <div class="takes" id="takes"></div>
+    <div class="row" style="margin-top:14px">
+      <label class="drop" id="drop1">ou dépose ici un clip de ton visage (ou touche pour choisir) : il s'ajoute aux photos déjà prises
         <input type="file" id="file1" accept="video/*">
       </label>
+      <button class="btn light" id="btnClear0" disabled>Effacer mes photos</button>
     </div>
-    <p class="note" style="margin:14px 0 0">Neuf consignes défilent : calme, sourire, bouche ouverte, « ou », sourcils levés, clignement, tourner à gauche, tourner à droite, calme. Une image toutes les 50 ms.</p>
+    <p class="note" id="filmInfo" style="margin:14px 0 0">Commence par « Les bases ». Chaque prise suivante ajoute 20 s de photos au même visage. Plus tu as de prises, plus les curseurs trouvent la bonne image. Les photos restent gardées dans ce navigateur, sur cet appareil.</p>
   </section>
 
   <!-- 2-6. Piloter -->
@@ -149,6 +162,10 @@
         </div>
         <div class="caption"></div>
         <div class="warn"></div>
+        <div class="row" id="face1Btns" style="margin-top:10px;display:none">
+          <button class="btn light" id="btnAdd1">Ajouter un clip</button>
+          <button class="btn light" id="btnClear1">Effacer ce visage</button>
+        </div>
       </div>
     </div>
 
@@ -214,11 +231,23 @@ const HINT  = {
   blink:"Pas de clignement net. Refilme en fermant bien les deux yeux une seconde.",
   rot:"Pas de rotation. Refilme en tournant nettement la tête à gauche puis à droite."
 };
-const SCRIPT = [ // [consigne, durée en s] : total 20 s
-  ["Visage calme",2.5],["Souris",2.2],["Ouvre grand la bouche",2.2],["Fais « ou »",2.2],
-  ["Lève les sourcils",2.2],["Cligne des yeux",2.0],["Tourne à gauche",2.2],["Tourne à droite",2.2],["Visage calme",2.3]
+// Prises de 20 s : [consigne, durée en s, 1 si visage calme]
+const TAKES = [
+  { id:"bases", name:"Les bases", desc:"Calme, sourire, bouche, « ou », sourcils, clignement, gauche, droite.",
+    script:[["Visage calme",2.5,1],["Souris",2.2],["Ouvre grand la bouche",2.2],["Fais « ou »",2.2],["Lève les sourcils",2.2],
+            ["Cligne des yeux",2.0],["Tourne à gauche",2.2],["Tourne à droite",2.2],["Visage calme",2.3,1]] },
+  { id:"nuances", name:"Nuances", desc:"Très lentement, de rien à fort : toutes les intensités entre 0 et 100.",
+    script:[["Visage calme",2,1],["Souris très lentement, de rien à grand",3.5],["Reviens au calme",1.5],["Ouvre la bouche très lentement",3.5],
+            ["Reviens au calme",1.5],["Lève les sourcils lentement",3],["Fais « ou » doucement, puis fort",3],["Visage calme",2,1]] },
+  { id:"melanges", name:"Mélanges", desc:"Sourire et sourcils, surprise, rire, yeux fermés, sourire en coin.",
+    script:[["Visage calme",2,1],["Souris et lève les sourcils",2.5],["Surpris : bouche ouverte, sourcils levés",2.5],["Grand rire, bouche ouverte",2.5],
+            ["« Ou » avec les sourcils levés",2.5],["Souris les yeux fermés",2.5],["Petit sourire en coin",2.5],["Visage calme",3,1]] },
+  { id:"tete", name:"Tête", desc:"Tourner, lever, baisser la tête en gardant des expressions.",
+    script:[["Visage calme",2,1],["Tourne lentement à gauche en souriant",3],["Tourne lentement à droite en souriant",3],["Lève un peu la tête",2],
+            ["Baisse un peu la tête",2],["À gauche, bouche ouverte",2.5],["À droite, sourcils levés",2.5],["Visage calme",3,1]] }
 ];
-const FPS = 20, TICK = 1000/FPS, REC_S = 20, MAX_CLIP_S = 30, STEP_MAX = 10, OUT = 512, THUMB = 176, MAX_PERF_S = 60;
+const MAX_FRAMES = 2400;
+const FPS = 20, TICK = 1000/FPS, MAX_CLIP_S = 30, STEP_MAX = 10, OUT = 512, THUMB = 176, MAX_PERF_S = 60;
 
 /* ---------- Outils ---------- */
 const $ = s => document.querySelector(s);
@@ -301,23 +330,25 @@ async function openCam(){
 }
 function closeCam(){ if(camStream){ camStream.getTracks().forEach(t=>t.stop()); camStream=null; } }
 
-/* 1. Filmer 20 s depuis la webcam, en prélevant une image toutes les 50 ms */
-let cancelRec = false;
-async function filmWebcam(){
+/* 1. Filmer une prise de 20 s depuis la webcam, en prélevant une image toutes les 50 ms */
+let cancelRec = false, modelReady = false;
+async function filmWebcam(take){
   if(!camOk){ toast(CAM_MSG, 8000); return; }
-  stopPlay();
+  if(!modelReady){ toast("Le modèle n'est pas encore chargé."); return; }
+  stopPlay(); stopLoop();
   let stream;
   try { stream = await openCam(); } catch(e){ toast("Impossible d'ouvrir la webcam : " + e.message + ". Autorise la caméra pour cette page."); return; }
+  const SCRIPT = take.script, REC_S = SCRIPT.reduce((a,s)=>a+s[1],0);
   const ov = $("#rec"), v = ov.querySelector("video"), say = ov.querySelector(".say"), next = ov.querySelector(".next"),
         cnt = ov.querySelector(".cnt"), bar = ov.querySelector(".bar"), dot = ov.querySelector(".face-ok"), who = ov.querySelector(".who");
   v.srcObject = stream; await v.play();
-  cancelRec = false; ov.classList.add("show"); bar.style.width="0"; who.textContent="Visage"; cnt.textContent="";
-  for(const n of [3,2,1]){ say.textContent=n; next.textContent="Prochaine consigne : " + SCRIPT[0][0]; await sleep(800); if(cancelRec) break; }
+  cancelRec = false; ov.classList.add("show"); bar.style.width="0"; who.textContent = "Prise « " + take.name + " »"; cnt.textContent="";
+  for(const n of [3,2,1]){ say.textContent=n; next.textContent="Première consigne : " + SCRIPT[0][0]; await sleep(800); if(cancelRec) break; }
   if(cancelRec){ ov.classList.remove("show"); closeCam(); return; }
   sizeGrab(v.videoWidth, v.videoHeight);
   const W = grabCanvas.width, H = grabCanvas.height, samples = [];
   const bounds = []; { let a=0; for(const [,d] of SCRIPT){ bounds.push([a,a+d]); a+=d; } }
-  const t0 = performance.now(); let due = t0, shots = 0;
+  const t0 = performance.now(); let due = t0;
   await new Promise(resolve => {
     function loop(){
       if(cancelRec) return resolve();
@@ -329,10 +360,9 @@ async function filmWebcam(){
       bar.style.width = (el/REC_S*100) + "%";
       if(now >= due){
         due += TICK; if(now - due > TICK) due = now + TICK;
-        shots++;
         const m = grab(v, true);
         dot.classList.toggle("yes", !!m);
-        if(m) samples.push({ t:el, phase, inPhase: el-bounds[phase][0], blob: toBlob(grabCanvas,.88), raw:m.raw, box:m.box });
+        if(m) samples.push({ t:el, calm: !!SCRIPT[phase][2] && el-bounds[phase][0] > .6, blob: toBlob(grabCanvas,.88), raw:m.raw, box:m.box });
         cnt.textContent = `${Math.ceil(REC_S-el)} s · ${samples.length} images`;
       }
       requestAnimationFrame(loop);
@@ -341,7 +371,7 @@ async function filmWebcam(){
   });
   ov.classList.remove("show"); closeCam();
   if(cancelRec) return;
-  await finishClip(0, samples, W, H, "webcam");
+  await finishTake(0, samples, W, H, take.id);
 }
 
 /* Clip déposé : on le lit par sauts de 50 ms */
@@ -361,16 +391,15 @@ async function samplesFromFile(file, onProgress){
   for(let t = 0; t < dur; t += 1/FPS){
     await seek(t);
     const m = grab(v, false);
-    if(m) samples.push({ t, blob: toBlob(grabCanvas,.88), raw:m.raw, box:m.box });
+    if(m) samples.push({ t, calm:false, blob: toBlob(grabCanvas,.88), raw:m.raw, box:m.box });
     onProgress(t/dur);
   }
   URL.revokeObjectURL(url);
   return { samples, W, H, cut: v.duration > MAX_CLIP_S + .05 };
 }
 
-/* 2. Trier : recadrer, mesurer, échelonner sur le clip */
-async function buildClip(samples, W, H, onProgress){
-  // Cadre fixe pour tout le clip (jamais de recadrage image par image)
+/* 2. Trier : recadrer chaque prise avec un cadre fixe (jamais de recadrage image par image) */
+async function cropTake(samples, W, H, onProgress){
   const cxs = samples.map(s=>(s.box.x0+s.box.x1)/2), cys = samples.map(s=>(s.box.y0+s.box.y1)/2),
         szs = samples.map(s=>Math.max(s.box.x1-s.box.x0, s.box.y1-s.box.y0));
   const S = Math.min(median(szs)*1.8, W, H);
@@ -382,46 +411,62 @@ async function buildClip(samples, W, H, onProgress){
   for(let i=0; i<samples.length; i++){
     const s = samples[i], blob = await s.blob;
     const bmp = await createImageBitmap(blob);
-    cx.drawImage(bmp, sx, sy, S, S, 0, 0, OUT, OUT); bmp.close();
+    cx.drawImage(bmp, sx, sy, S, S, 0, 0, OUT, OUT); bmp.close?.();
     tx.drawImage(c, 0, 0, THUMB, THUMB);
-    const [b1, b2] = await Promise.all([toBlob(c,.9), toBlob(t,.82)]);
-    const img = new Image(); img.src = URL.createObjectURL(b1);
-    frames.push({ i, t:s.t, img, url:img.src, thumb:URL.createObjectURL(b2), raw:s.raw, phase:s.phase, inPhase:s.inPhase });
+    const [b1, b2] = await Promise.all([toBlob(c,.88), toBlob(t,.8)]);
+    frames.push({ t:s.t, blob:b1, thumbBlob:b2, raw:s.raw, calm:s.calm });
     s.blob = null;
     if(i%8===0) onProgress(i/samples.length);
   }
-  await Promise.all(frames.map(f => f.img.decode().catch(()=>{})));
+  return frames;
+}
+// Les photos ne sont décodées qu'à l'affichage : l'iPhone garde ainsi assez de mémoire
+function attachMedia(f){
+  f.url = URL.createObjectURL(f.blob); f.thumb = URL.createObjectURL(f.thumbBlob);
+  f.img = new Image(); f.img.decoding = "async"; f.img.src = f.url;
+}
 
-  // Visage calme : de préférence les consignes « calme » (sans froncement), sinon les images les moins expressives
+/* Mesures échelonnées sur toutes les prises : 0 = visage calme, 100 = le plus marqué */
+function computeStats(frames){
+  frames.forEach((f,i) => f.i = i);
   const medRot = median(frames.map(f=>f.raw.rot));
   const act = f => f.raw.smile+f.raw.mouth+f.raw.ou+f.raw.brows+.5*f.raw.blink+1.5*f.raw.frown+3*Math.abs(f.raw.rot-medRot);
-  let pool = frames.filter(f => (f.phase===0 || f.phase===SCRIPT.length-1) && f.inPhase > .6);
+  let pool = frames.filter(f => f.calm);
   if(pool.length >= 8) pool = [...pool].sort((a,b)=>act(a)-act(b)).slice(0, Math.max(5, Math.round(pool.length*.6)));
   else pool = [...frames].sort((a,b)=>act(a)-act(b)).slice(0, Math.max(5, Math.round(frames.length*.15)));
   const calm = {};
   for(const k of [...KEYS,"frown","pitch"]) calm[k] = median(pool.map(f=>f.raw[k]));
   const range = {}, missing = {};
-  for(const k of [...FIVE,"frown"]) range[k] = Math.max(...frames.map(f=>f.raw[k])) - calm[k];
-  const rotL = Math.min(...frames.map(f=>f.raw.rot)), rotR = Math.max(...frames.map(f=>f.raw.rot));
+  const mx = k => frames.reduce((a,f)=>Math.max(a,f.raw[k]), -Infinity), mn = k => frames.reduce((a,f)=>Math.min(a,f.raw[k]), Infinity);
+  for(const k of [...FIVE,"frown"]) range[k] = mx(k) - calm[k];
+  const rotL = mn("rot"), rotR = mx("rot");
   for(const k of FIVE) missing[k] = range[k] < MINR[k];
   const leftOk = calm.rot-rotL >= MINR.rot, rightOk = rotR-calm.rot >= MINR.rot;
   missing.rot = !leftOk && !rightOk;
   const pm = frames.reduce((a,f)=>a+f.raw.pitch,0)/frames.length;
   const pitchSpread = Math.max(.02, Math.sqrt(frames.reduce((a,f)=>a+(f.raw.pitch-pm)**2,0)/frames.length));
-  const clip = { frames, calm, range, rotL, rotR, missing, leftOk, rightOk, pitchSpread };
+  const clip = { frames, calm, range, rotL, rotR, missing, leftOk, rightOk, pitchSpread,
+    takes: new Set(frames.map(f=>f.kind)), nTakes: new Set(frames.map(f=>f.take)).size };
   for(const f of frames) f.n = normVec(f.raw, calm, clip);
   return clip;
 }
 
 function freeClip(clip){ if(!clip) return; for(const f of clip.frames){ URL.revokeObjectURL(f.url); URL.revokeObjectURL(f.thumb); } }
 
-async function finishClip(which, samples, W, H, src){
+async function finishTake(which, samples, W, H, kind){
   if(samples.length < 40){ toast("Trop peu d'images avec un visage visible (" + samples.length + "). Refilme bien en face, avec de la lumière."); return; }
+  const old = faces[which].clip ? faces[which].clip.frames : [];
+  if(old.length + samples.length > MAX_FRAMES){ toast(`Ce visage a déjà ${old.length} photos : efface-le ou garde moins de prises (limite ${MAX_FRAMES}).`, 7000); return; }
   const busy = $("#busy"), big = busy.querySelector(".big"), lbl = busy.querySelector(".lbl");
   busy.classList.add("show"); lbl.textContent = "Tri des " + samples.length + " images…"; big.textContent = "0 %";
   try {
-    const clip = await buildClip(samples, W, H, p => big.textContent = Math.round(p*100) + " %");
-    setClip(which, clip);
+    const fresh = await cropTake(samples, W, H, p => big.textContent = Math.round(p*100) + " %");
+    const take = old.reduce((a,f)=>Math.max(a,f.take), 0) + 1;
+    for(const f of fresh){ f.take = take; f.kind = kind; attachMedia(f); }
+    setClip(which, computeStats(old.concat(fresh)));
+    lbl.textContent = "Rangement dans ce navigateur…";
+    await saveFace(which);
+    toast(`${fresh.length} photos ajoutées. Ce visage en a maintenant ${old.length + fresh.length}.`);
   } catch(e){ console.error(e); toast("Le tri a échoué : " + e.message); }
   busy.classList.remove("show");
 }
@@ -430,15 +475,46 @@ async function loadFile(which, file){
   if(!file) return;
   if(!landmarker){ toast("Le modèle n'est pas encore chargé."); return; }
   if(!file.type.startsWith("video/") && !/\.(webm|mp4|mov|m4v|mkv)$/i.test(file.name)){ toast("Dépose un fichier vidéo."); return; }
-  stopPlay();
+  stopPlay(); stopLoop();
   const busy = $("#busy"), big = busy.querySelector(".big"), lbl = busy.querySelector(".lbl");
   busy.classList.add("show"); lbl.textContent = "Lecture du clip, 20 images par seconde…"; big.textContent = "0 %";
   try {
     const { samples, W, H, cut } = await samplesFromFile(file, p => big.textContent = Math.round(p*100) + " %");
     busy.classList.remove("show");
     if(cut) toast("Clip long : seules les 30 premières secondes sont utilisées.");
-    await finishClip(which, samples, W, H, "file");
+    await finishTake(which, samples, W, H, "clip");
   } catch(e){ busy.classList.remove("show"); toast("Clip illisible : " + e.message); }
+}
+
+/* ---------- Conservation dans le navigateur (IndexedDB, sur cet appareil seulement) ---------- */
+let dbP = null;
+const openDB = () => dbP ||= new Promise((res, rej) => {
+  const r = indexedDB.open("mon-visage", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("faces");
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+async function idb(mode, fn){
+  const db = await openDB();
+  return new Promise((res, rej) => {
+    const tx = db.transaction("faces", mode), req = fn(tx.objectStore("faces"));
+    tx.oncomplete = () => res(req ? req.result : undefined); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+  });
+}
+async function saveFace(which){
+  try {
+    const c = faces[which].clip;
+    if(!c) await idb("readwrite", st => st.delete(which));
+    else await idb("readwrite", st => st.put(c.frames.map(f => ({ t:f.t, blob:f.blob, thumbBlob:f.thumbBlob, raw:f.raw, calm:f.calm, take:f.take, kind:f.kind })), which));
+  } catch(e){ console.warn(e); toast("Je n'arrive pas à garder les photos dans ce navigateur (navigation privée ?). Elles disparaîtront à la fermeture.", 7000); }
+}
+async function restore(){
+  try {
+    navigator.storage?.persist?.().catch(()=>{});
+    for(const w of [0,1]){
+      const arr = await idb("readonly", st => st.get(w));
+      if(arr && arr.length){ arr.forEach(attachMedia); setClip(w, computeStats(arr)); }
+    }
+  } catch(e){ console.warn(e); }
 }
 
 /* ---------- Visages à l'écran ---------- */
@@ -449,22 +525,42 @@ const faces = [0,1].map(i => {
 
 function setClip(which, clip){
   const f = faces[which];
-  freeClip(f.clip);
-  f.clip = clip; f.cur = -1; f.want = -1;
-  f.el.querySelector(".empty").style.display = "none";
-  f.el.querySelector(".count").textContent = clip.frames.length + " photos";
-  const miss = KEYS.filter(k => clip.missing[k]);
+  if(clip && f.cur >= clip.frames.length) f.cur = -1;   // les prises s'ajoutent à la fin : l'image affichée reste valable
+  f.clip = clip; f.want = -1;
+  if(!clip){ f.cur = -1; f.ctx.clearRect(0,0,OUT,OUT); }
+  f.el.querySelector(".empty").style.display = clip ? "none" : "";
+  f.el.querySelector(".count").textContent = clip ? `${clip.frames.length} photos · ${clip.nTakes} prise${clip.nTakes>1?"s":""}` : "";
+  f.el.querySelector(".caption").textContent = "";
   let warn = "";
-  if(which === 1 && miss.length) warn = "Ce clip n'a pas : " + miss.map(k=>LABEL[k].toLowerCase()).join(", ") + ". Il restera calme sur ces curseurs.";
-  if(which === 0){
-    const side = !clip.missing.rot && (!clip.leftOk || !clip.rightOk) ? "Tu n'as tourné que d'un côté : tourne aussi vers la " + (clip.leftOk ? "droite." : "gauche.") : "";
-    warn = side;
+  if(clip){
+    const miss = KEYS.filter(k => clip.missing[k]);
+    if(which === 1 && miss.length) warn = "Ce visage n'a pas : " + miss.map(k=>LABEL[k].toLowerCase()).join(", ") + ". Il restera calme sur ces curseurs. Ajoute un clip qui les montre.";
+    if(which === 0 && !clip.missing.rot && (!clip.leftOk || !clip.rightOk)) warn = "Tu n'as tourné que d'un côté : tourne aussi vers la " + (clip.leftOk ? "droite." : "gauche.");
   }
   f.el.querySelector(".warn").textContent = warn;
-  if(which === 0){ refreshSliders(); $("#btnPlay").disabled = false; $("#btnCalm").disabled = false; $("#btnRec").disabled = false;
-    $("#btnFilm").textContent = "Refilmer 20 s"; }
+  if(which === 0){
+    const has = !!clip;
+    refreshSliders(); renderTakes();
+    for(const id of ["btnPlay","btnCalm","btnRec","btnClear0"]) $("#"+id).disabled = !has;
+  } else {
+    $("#face1Btns").style.display = clip ? "flex" : "none";
+  }
+  if(!faces[wallFace].clip) wallFace = faces[0].clip ? 0 : 1;
   buildChips(); renderWall();
   dirty = true;
+}
+
+/* Effacer : il faut toucher deux fois le bouton */
+function armClear(btn, which){
+  let armed = 0;
+  const label = btn.textContent;
+  btn.onclick = async () => {
+    if(!armed){ btn.textContent = "Toucher encore pour effacer"; armed = setTimeout(() => { armed = 0; btn.textContent = label; }, 3000); return; }
+    clearTimeout(armed); armed = 0; btn.textContent = label;
+    stopPlay(); stopLoop();
+    const old = faces[which].clip; setClip(which, null); freeClip(old);
+    await saveFace(which); toast("Photos effacées de ce navigateur.");
+  };
 }
 
 function drawFace(f){
@@ -472,7 +568,7 @@ function drawFace(f){
   if(fr.img.complete) f.ctx.drawImage(fr.img, 0, 0, OUT, OUT);
   else fr.img.onload = () => { if(f.clip && f.clip.frames[f.cur] === fr) f.ctx.drawImage(fr.img, 0, 0, OUT, OUT); };
   f.el.querySelector(".caption").textContent =
-    `Photo ${fr.i+1} / ${f.clip.frames.length} · ${fr.t.toFixed(2)} s   ·   ` +
+    `Prise ${fr.take} · ${fr.t.toFixed(2)} s   ·   ` +
     KEYS.map(k => LABEL[k] + " " + Math.round(fr.n[k])).join("  ·  ");
 }
 
@@ -499,7 +595,9 @@ function bestFrame(clip, target, active, cur){
   return best;
 }
 // Proche : on avance image par image. Loin : on coupe.
-const stepTo = (cur, want) => (cur < 0 || Math.abs(want-cur) > STEP_MAX) ? want : cur + Math.sign(want-cur);
+// En jeu direct, on coupe plus tôt pour ne pas prendre de retard sur ton visage
+const stepTo = (cur, want, clip) => (cur < 0 || Math.abs(want-cur) > (mode === "live" ? 4 : STEP_MAX) || clip.frames[cur].take !== clip.frames[want].take)
+  ? want : cur + Math.sign(want-cur);
 
 /* ---------- Curseurs ---------- */
 const target = { smile:0, mouth:0, ou:0, brows:0, blink:0, rot:0 };
@@ -511,6 +609,7 @@ function buildSliders(){
     const d = document.createElement("div"); d.className = "sl off";
     d.innerHTML = `<div class="top"><span class="name">${LABEL[k]}</span><span class="num">0</span></div>
       <input type="range" min="${k==="rot"?-100:0}" max="100" value="0" step="1" disabled>
+      <div class="cov"></div><div class="covlbl"><span>${k==="rot"?"gauche":"calme"}</span><span>photos par intensité</span><span>${k==="rot"?"droite":"marqué"}</span></div>
       <div class="hint"></div>`;
     const input = d.querySelector("input");
     input.addEventListener("input", () => {
@@ -519,7 +618,7 @@ function buildSliders(){
       if(wallKey !== k){ wallKey = k; buildChips(); renderWall(); }
     });
     box.appendChild(d);
-    sl[k] = { d, input, num:d.querySelector(".num"), hint:d.querySelector(".hint") };
+    sl[k] = { d, input, num:d.querySelector(".num"), hint:d.querySelector(".hint"), cov:d.querySelector(".cov") };
   }
 }
 function showNum(k){
@@ -534,10 +633,42 @@ function refreshSliders(){
     const miss = !clip || clip.missing[k];
     sl[k].d.classList.toggle("off", miss);
     sl[k].input.disabled = miss || locked;
-    sl[k].hint.textContent = clip && miss ? HINT[k] : "";
+    const cv = coverage(clip, k);
+    sl[k].cov.innerHTML = cv.bins.map(n => `<i class="${clip && n < 6 ? "low" : ""}" style="height:${cv.max ? Math.max(6, Math.sqrt(n/cv.max)*100) : 6}%" title="${n} photos"></i>`).join("");
+    sl[k].hint.textContent = !clip ? "" : miss ? HINT[k] : cv.hint;
     sl[k].input.value = target[k]; showNum(k);
   }
   markActive();
+}
+// Combien de photos à chaque intensité (5 tranches), et quelle prise ajouter là où il en manque
+function coverage(clip, k){
+  const bins = [0,0,0,0,0];
+  if(!clip) return { bins, max:0, hint:"" };
+  for(const f of clip.frames){
+    const v = k === "rot" ? (f.n.rot+100)/2 : f.n[k];
+    bins[Math.min(4, Math.floor(v/20))]++;
+  }
+  const max = Math.max(...bins), low = i => bins[i] < 6;
+  let hint = "";
+  if(k === "rot"){
+    if(low(0) || low(4)) hint = "Peu de têtes bien tournées : ajoute la prise « Tête ».";
+    else if(low(1) || low(3)) hint = "Peu de rotations légères : ajoute la prise « Tête », en tournant lentement.";
+  } else if(k === "blink"){
+    if(low(4)) hint = "Peu d'yeux bien fermés : ajoute la prise « Mélanges » (sourire les yeux fermés).";
+  } else {
+    if(low(1) || low(2) || low(3)) hint = "Peu de photos aux intensités moyennes : ajoute la prise « Nuances ».";
+    else if(low(4)) hint = "Peu de photos très marquées : refais « Les bases » en forçant l'expression.";
+  }
+  return { bins, max, hint };
+}
+function renderTakes(){
+  const box = $("#takes"), clip = faces[0].clip;
+  box.innerHTML = TAKES.map((t,i) => {
+    const n = clip ? clip.frames.filter(f => f.kind === t.id).length : 0;
+    return `<button class="take${!clip && i === 0 ? " first" : ""}" data-i="${i}" ${modelReady ? "" : "disabled"}>
+      <b>${i+1}. ${t.name} · 20 s</b><span>${t.desc}</span>${n ? `<em>${n} photos déjà prises</em>` : ""}</button>`;
+  }).join("");
+  box.querySelectorAll(".take").forEach(b => b.onclick = () => filmWebcam(TAKES[+b.dataset.i]));
 }
 function syncSliderDisplay(){ for(const k of KEYS){ sl[k].input.value = target[k]; showNum(k); } }
 
@@ -561,7 +692,7 @@ function buildChips(){
 const wallVal = (f, k) => k === "rot" ? Math.abs(f.n.rot) : f.n[k];
 function renderWall(){
   const clip = faces[wallFace].clip, wall = $("#wall");
-  if(!clip){ return; }
+  if(!clip){ wall.innerHTML = '<p class="note">Les photos apparaîtront ici, triées du calme au plus marqué.</p>'; lbList = []; return; }
   lbList = [...clip.frames].sort((a,b) => wallVal(a,wallKey) - wallVal(b,wallKey) || a.i - b.i);
   const frag = document.createDocumentFragment();
   lbList.forEach((f, j) => {
@@ -577,7 +708,7 @@ function openLb(j){
   lbIdx = (j + lbList.length) % lbList.length; const f = lbList[lbIdx], lb = $("#lb");
   lb.querySelector("img").src = f.url;
   lb.querySelector(".nums").innerHTML = [...KEYS, "frown"].map(k =>
-    `<div>${LABEL[k]}<b>${Math.round(f.n[k])}</b></div>`).join("") + `<div>Temps<b>${f.t.toFixed(2)} s</b></div>`;
+    `<div>${LABEL[k]}<b>${Math.round(f.n[k])}</b></div>`).join("") + `<div>Prise ${f.take}<b>${f.t.toFixed(2)} s</b></div>`;
   lb.classList.add("show");
 }
 $("#lb .x").onclick = () => $("#lb").classList.remove("show");
@@ -704,7 +835,7 @@ function renderWebm(face, idx, mime){
       const e = perf[j];
       if(e.cur[idx] != null && e.clip[idx] === face.clip) return e.cur[idx];
       if(e.target !== lastTarget){ want = bestFrame(face.clip, e.target, e.active, cur); lastTarget = e.target; }
-      return stepTo(cur, want);
+      return stepTo(cur, want, face.clip);
     };
     cur = frameAt(0); ctx.drawImage(face.clip.frames[cur].img, 0, 0, OUT, OUT);
     mr.start(250);
@@ -727,7 +858,7 @@ setInterval(() => {
   if(dirty){ for(const f of faces) if(f.clip) f.want = bestFrame(f.clip, target, active, f.cur); dirty = false; snap = null; }
   for(const f of faces){
     if(!f.clip || f.want < 0 || f.cur === f.want) continue;
-    f.cur = stepTo(f.cur, f.want); drawFace(f);
+    f.cur = stepTo(f.cur, f.want, f.clip); drawFace(f);
   }
   if(recording){
     if(!snap) snap = { ...target };
@@ -739,8 +870,7 @@ setInterval(() => {
 }, TICK);
 
 /* ---------- Branchements ---------- */
-buildSliders(); buildChips();
-$("#btnFilm").onclick = filmWebcam;
+buildSliders(); buildChips(); renderTakes();
 $("#rec .stop").onclick = () => { cancelRec = true; };
 $("#btnPlay").onclick = startPlay;
 $("#btnCalm").onclick = () => { for(const k of KEYS) target[k] = 0; active = "smile"; dirty = true; refreshSliders(); };
@@ -757,14 +887,16 @@ function wireDrop(zone, input, which){
 wireDrop($("#drop1"), $("#file1"), 0);
 wireDrop($("#drop2"), $("#file2"), 1);
 // Double-clic sur le deuxième visage : choisir un autre clip
-faces[1].el.querySelector(".stage").addEventListener("dblclick", () => faces[1].clip && $("#file2").click());
+armClear($("#btnClear0"), 0); armClear($("#btnClear1"), 1);
+$("#btnAdd1").onclick = () => $("#file2").click();
+restore();
 
 // La caméra n'existe que dans une page sécurisée (https, ou fichier ouvert dans Chrome/Firefox sur ordinateur)
 const camOk = !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 const CAM_MSG = "La caméra est bloquée ici. Ouvre ce fichier dans Chrome ou Firefox sur ordinateur, ou depuis une adresse https sur iPhone. Tu peux déjà déposer un clip.";
 loadModel()
   .then(() => {
-    $("#btnFilm").disabled = false;
+    modelReady = true; renderTakes();
     if(camOk) setStatus("Prêt. Filme-toi ou dépose un clip.", true);
     else setStatus(CAM_MSG);
   })
